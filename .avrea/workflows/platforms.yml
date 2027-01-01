@@ -1,0 +1,97 @@
+# Runs on Avrea CI (https://docs.avrea.com/avrea-ci/), not GitHub Actions.
+# Checks that need macOS, a native ARM machine or the real Codex CLI. Pull requests and pushes to
+# main both run only the jobs that the change reaches (.avrea/platform-scope.ts decides): a macOS
+# minute costs $0.08, twenty times a small Linux machine.
+#
+# The steps are read from upstream's .github/workflows when a job runs (.avrea/upstream-job.ts), so
+# they follow upstream without a copy here.
+name: platforms
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: platforms-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+# timeout-minutes is a hard limit in every job: make the job faster instead of raising it. Only a
+# maintainer may raise one.
+jobs:
+  scope:
+    runs-on: avrea-ubuntu-24.04-2-vcpu
+    timeout-minutes: 2
+    outputs:
+      macos: ${{ steps.scope.outputs.macos }}
+      pdf: ${{ steps.scope.outputs.macos_pdf }}
+      arm: ${{ steps.scope.outputs.arm }}
+      codex: ${{ steps.scope.outputs.codex }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      # A run started by hand has no base, so it runs every job.
+      - id: scope
+        run: bun .avrea/platform-scope.ts --base "${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}" | tee -a "$GITHUB_OUTPUT"
+
+  # Tests for bugs that only showed on macOS.
+  macos:
+    needs: scope
+    if: needs.scope.outputs.macos == 'true'
+    runs-on: avrea-macos-26-8-vcpu
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      - run: bun .avrea/upstream-job.ts free-tests.yml macos-named-regressions
+
+  # make-pdf renders and extracts text correctly on macOS; ci.yml covers Linux.
+  macos-pdf:
+    needs: scope
+    if: needs.scope.outputs.pdf == 'true'
+    runs-on: avrea-macos-26-8-vcpu
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      - run: bun .avrea/upstream-job.ts make-pdf-gate.yml gate --set matrix.os=macos-latest
+
+  # ./setup installs and starts Chromium on native ARM, in an Ubuntu 26.04 container.
+  arm:
+    needs: scope
+    if: needs.scope.outputs.arm == 'true'
+    runs-on: avrea-ubuntu-24.04-arm-2-vcpu
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      - run: bun .avrea/upstream-job.ts arm-setup-smoke.yml native-arm-setup
+
+  # The real Codex CLI accepts the hooks gstack writes. No model is called.
+  codex:
+    needs: scope
+    if: needs.scope.outputs.codex == 'true'
+    runs-on: avrea-ubuntu-24.04-2-vcpu
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      - run: bun .avrea/upstream-job.ts codex-hooks.yml real-codex

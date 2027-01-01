@@ -80,7 +80,7 @@ jobs:
         env:
           # More test processes than CPUs: the tests spend much of their time waiting for
           # processes they start.
-          GSTACK_FREE_JOBS: '12'
+          GSTACK_FREE_JOBS: '18'
           # A missing binary or PDF tool fails the PDF tests instead of skipping them.
           GSTACK_EXPECT_BINARIES: '1'
           # One serial retry of at most five failing files; each pass on retry is printed.
