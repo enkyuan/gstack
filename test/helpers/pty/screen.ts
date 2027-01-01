@@ -56,6 +56,9 @@ export interface PtyScreen {
   dispose(): Promise<void>;
 }
 
+/** How long disposal waits for output that was already written when the deadline has passed. */
+const DISPOSE_GRACE_MS = 250;
+
 /** One terminal per session; read only the actual viewport, never scrollback. */
 export async function createPtyScreen(cols: number, rows: number,
   options: { deadlineAt?: number; signal?: AbortSignal } = {}): Promise<PtyScreen> {
@@ -85,11 +88,11 @@ export async function createPtyScreen(cols: number, rows: number,
     failure ??= new Error('PTY screen parse failed; viewport is incomplete.', { cause: error });
     settled();
   };
-  const drain = async (readDeadline = deadlineAt) => {
+  const drain = async (readDeadline = deadlineAt, graceUntil = -Infinity) => {
     if (!Number.isFinite(readDeadline)) throw new RangeError('PTY screen requires a finite absolute deadline.');
     while (pending > 0 && !failure) {
       if (options.signal?.aborted) { fail(options.signal.reason); break; }
-      const remaining = Math.min(deadlineAt, readDeadline) - performance.now();
+      const remaining = Math.max(Math.min(deadlineAt, readDeadline), graceUntil) - performance.now();
       if (remaining <= 0) { fail(new Error('PTY screen write callback deadline exceeded.')); break; }
       await new Promise<void>(resolve => {
         const done = () => {
@@ -147,7 +150,9 @@ export async function createPtyScreen(cols: number, rows: number,
     readFrame,
     dispose() {
       return closing ??= (async () => {
-        try { await drain(); final = viewport(); }
+        // xterm parses a write in a later timer turn. The last output of a killed process can
+        // arrive together with its exit, after the deadline, so let that output be parsed.
+        try { await drain(deadlineAt, performance.now() + DISPOSE_GRACE_MS); final = viewport(); }
         finally {
           try { terminal.dispose(); }
           catch (error) { if (!failure) throw error; }

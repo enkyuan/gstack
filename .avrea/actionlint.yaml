@@ -1,0 +1,4 @@
+# Configuration for linting .avrea/workflows (.avrea/checks.sh); .github/actionlint.yaml covers .github/workflows.
+self-hosted-runner:
+  labels:
+    - avrea-*

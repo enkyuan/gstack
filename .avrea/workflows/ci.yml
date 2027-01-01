@@ -1,0 +1,103 @@
+# Runs on Avrea CI (https://docs.avrea.com/avrea-ci/), not GitHub Actions.
+# The Linux checks for every pull request and every push to main. windows.yml and platforms.yml
+# hold what needs another operating system or a real CLI.
+#
+# .github/workflows is upstream's (garrytan/gstack) and stays as upstream writes it, so that merges
+# from upstream do not conflict. This file replaces its actionlint, free-tests, quality-gate,
+# skill-docs and version-gate workflows here. When one of them gains a check, add it here too.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  # Pull requests cancel their older run; every push to main gets a complete one.
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+# timeout-minutes is a hard limit in every job: make the job faster instead of raising it. Only a
+# maintainer may raise one.
+jobs:
+  checks:
+    runs-on: avrea-ubuntu-24.04-4-vcpu-8gb
+    timeout-minutes: 2
+    steps:
+      # All of the history, so the version gate, the credential scan and the ratchet can compare with
+      # the base. It costs no time: the runner starts with a copy of the repository.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Lint, typecheck, credential scan, version gate, generated docs
+        run: .avrea/checks.sh
+        env:
+          BASE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+
+  # A pull request runs the tests it can affect, main runs all of them (.avrea/affected-tests.ts).
+  # Each shard works out its own part, so no job has to run first.
+  tests:
+    runs-on: avrea-ubuntu-24.04-8-vcpu
+    timeout-minutes: 9
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      # All of the history: the choice of tests compares with the base commit, some tests read old
+      # releases, and Avrea's git mirror refuses to fetch just a few commits more (HTTP 501).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      - id: affected
+        name: Choose this shard's test files
+        run: |
+          bun .avrea/affected-tests.ts --shard ${{ matrix.shard }}/3 --base "${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}" > "$RUNNER_TEMP/test-files.txt"
+          echo "count=$(wc -l < "$RUNNER_TEMP/test-files.txt")" >> "$GITHUB_OUTPUT"
+      - if: steps.affected.outputs.count != '0'
+        run: .avrea/test-setup.sh
+      - if: steps.affected.outputs.count != '0'
+        name: Run the tests
+        run: xvfb-run -a bun run scripts/test-free-shards.ts --files-from "$RUNNER_TEMP/test-files.txt"
+        env:
+          # More test processes than CPUs: the tests spend much of their time waiting for
+          # processes they start.
+          GSTACK_FREE_JOBS: '18'
+          # A missing binary or PDF tool fails the PDF tests instead of skipping them.
+          GSTACK_EXPECT_BINARIES: '1'
+          # One serial retry of at most five failing files; each pass on retry is printed.
+          GSTACK_FREE_RETRY_FLAKY: '1'
+
+  # The oldest Bun gstack supports (GSTACK_BUN_TESTED in bin/gstack-bun-version.sh) runs the
+  # launch and hook tests; every other job uses the version the installer picks.
+  minimum-bun:
+    runs-on: avrea-ubuntu-24.04-2-vcpu
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          printf '%s\n' test/bun-isolation-launch.test.ts test/hook-fast-paths.test.ts > "$RUNNER_TEMP/files.txt"
+          bun run scripts/test-free-shards.ts --files-from "$RUNNER_TEMP/files.txt"

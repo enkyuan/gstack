@@ -46,6 +46,16 @@ export const { launchClaudePty, runPlanSkillCounting, runPlanSkillFloorCheck } =
   return { dir, screen: pathToFileURL(screen).href, runner: pathToFileURL(runner).href };
 }
 
+test('disposal keeps output that arrives with the exit after the deadline', async () => {
+  const { createPtyScreen } = await import('./helpers/pty/screen');
+  const deadlineAt = performance.now() + 20;
+  const screen = await createPtyScreen(20, 2, { deadlineAt });
+  await Bun.sleep(Math.max(0, deadlineAt - performance.now()) + 5);
+  screen.write('last output');
+  await screen.dispose();
+  expect(await screen.read()).toContain('last output');
+});
+
 test('actual write callbacks settle once; stalled reads and disposal reject at the original absolute deadline', async () => {
   const a = adapter();
   try {
