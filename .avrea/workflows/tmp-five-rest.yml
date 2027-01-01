@@ -4,7 +4,7 @@
 #
 # The steps of smoke, install and pregate are read from upstream's .github/workflows when the job
 # runs (.avrea/upstream-job.ts), so they follow upstream without a copy here.
-name: tmp-shard-3
+name: tmp-five-rest
 
 on:
   push:
@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: tmp-shard-3-${{ github.event.pull_request.number || github.run_id }}
+  group: tmp-five-rest-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 permissions:
@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [3]
+        shard: [1]
     env:
       BUN_CONFIG_HTTP_IDLE_TIMEOUT: '30'
     steps:
@@ -56,7 +56,7 @@ jobs:
       - name: Run this shard
         shell: bash
         env:
-          GSTACK_FREE_RETRY_FLAKY: '1'
+          GSTACK_FREE_RETRY_FLAKY: '0'
           SHARD: ${{ matrix.shard }}
           TEMP: 'C:\gstack-tmp'
           TMP: 'C:\gstack-tmp'
@@ -64,4 +64,5 @@ jobs:
           mkdir -p "$TEMP"
           .avrea/skip-dpapi-test.sh
           bun run scripts/test-free-shards.ts --windows-only --ci-plan "$RUNNER_TEMP/plan.json" --shards 6 --shard-jobs 1
-          bun run test:windows --ci-run "$RUNNER_TEMP/plan.json" --shard "$SHARD" --result "$RUNNER_TEMP/result.json"
+          node -p 'require(process.argv[1]).shards[4].files.filter(f => !f.includes("gstack-doctor-check")).join("\n")' "$RUNNER_TEMP/plan.json" > "$RUNNER_TEMP/files.txt"
+          GSTACK_FREE_JOBS=1 bun run scripts/test-free-shards.ts --files-from "$RUNNER_TEMP/files.txt"

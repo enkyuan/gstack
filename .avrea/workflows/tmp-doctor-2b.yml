@@ -4,7 +4,7 @@
 #
 # The steps of smoke, install and pregate are read from upstream's .github/workflows when the job
 # runs (.avrea/upstream-job.ts), so they follow upstream without a copy here.
-name: tmp-cookie
+name: tmp-doctor-2b
 
 on:
   push:
@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: tmp-cookie-${{ github.event.pull_request.number || github.run_id }}
+  group: tmp-doctor-2b-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 permissions:
@@ -56,7 +56,7 @@ jobs:
       - name: Run this shard
         shell: bash
         env:
-          GSTACK_FREE_RETRY_FLAKY: '1'
+          GSTACK_FREE_RETRY_FLAKY: '0'
           SHARD: ${{ matrix.shard }}
           TEMP: 'C:\gstack-tmp'
           TMP: 'C:\gstack-tmp'
@@ -64,5 +64,5 @@ jobs:
           mkdir -p "$TEMP"
           .avrea/skip-dpapi-test.sh
           bun run scripts/test-free-shards.ts --windows-only --ci-plan "$RUNNER_TEMP/plan.json" --shards 6 --shard-jobs 1
-          echo browse/test/cookie-import-node.test.ts > "$RUNNER_TEMP/files.txt"
+          echo test/gstack-doctor-check.test.ts > "$RUNNER_TEMP/files.txt"
           GSTACK_FREE_JOBS=1 bun run scripts/test-free-shards.ts --files-from "$RUNNER_TEMP/files.txt"
