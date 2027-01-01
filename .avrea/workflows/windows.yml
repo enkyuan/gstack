@@ -41,7 +41,7 @@ jobs:
           bun-version: 1.4.4
       - id: scope
         shell: bash
-        run: bun .avrea/platform-scope.ts --base "${{ github.event_name == 'pull_request' && 'HEAD^2~1' || '' }}" | tee -a "$GITHUB_OUTPUT"
+        run: bun .avrea/platform-scope.ts --base "${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}" | tee -a "$GITHUB_OUTPUT"
 
   # ./setup, the core skills and /browse work on Windows; then the changed tests that can run there.
   smoke:
@@ -121,6 +121,8 @@ jobs:
 
   # Every free test that can run on Windows, on main and when a pull request changes how those
   # tests are chosen or run. Each shard works out the same plan and runs its own part of it.
+  # The plan is the one windows-free-tests.yml makes: some files fail when they share a process with
+  # others, so keep its grouping.
   # The temporary folder is short and outside AppData, because tests check for that name in paths.
   suite:
     needs: scope
@@ -130,7 +132,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
       BUN_CONFIG_HTTP_IDLE_TIMEOUT: '30'
     steps:
@@ -164,5 +166,7 @@ jobs:
         run: |
           mkdir -p "$TEMP"
           .avrea/skip-dpapi-test.sh
-          bun run scripts/test-free-shards.ts --windows-only --ci-plan "$RUNNER_TEMP/plan.json" --shards 6 --shard-jobs 1
+          bun run scripts/test-free-shards.ts --windows-only --ci-plan "$RUNNER_TEMP/plan.json" --shards 8 --shard-jobs 1 --shard-budget-seconds 720
+          shards=$(node -p 'require(process.argv[1]).shards.length' "$RUNNER_TEMP/plan.json")
+          [ "$shards" = 8 ] || { echo "::error::The plan has $shards shards: list them all in this job's matrix."; exit 1; }
           bun run test:windows --ci-run "$RUNNER_TEMP/plan.json" --shard "$SHARD" --result "$RUNNER_TEMP/result.json"
