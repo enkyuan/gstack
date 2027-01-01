@@ -41,7 +41,7 @@ jobs:
           bun-version: 1.4.4
       - id: scope
         shell: bash
-        run: bun .avrea/platform-scope.ts --base "${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}" | tee -a "$GITHUB_OUTPUT"
+        run: bun .avrea/platform-scope.ts --base "${{ github.event_name == 'pull_request' && 'HEAD^2~1' || '' }}" | tee -a "$GITHUB_OUTPUT"
 
   # ./setup, the core skills and /browse work on Windows; then the changed tests that can run there.
   smoke:
@@ -123,7 +123,6 @@ jobs:
   # The temporary folder is short and outside AppData, because tests check for that name in paths.
   suite:
     needs: scope
-    if: needs.scope.outputs.suite == 'true'
     runs-on: avrea-windows-2025-2-vcpu
     timeout-minutes: 20
     strategy:
@@ -153,6 +152,19 @@ jobs:
           bash browse/scripts/build-node-server.sh
           bun run gen:skill-docs --host all
           bunx playwright install chromium
+      - name: Diagnose DPAPI
+        if: matrix.shard == 1
+        shell: pwsh
+        run: |
+          whoami; "profile: $env:USERPROFILE appdata: $env:APPDATA"
+          $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+          "hive loaded: $(Test-Path "Registry::HKEY_USERS\$sid\Software")"
+          foreach ($scope in 'CurrentUser','LocalMachine') {
+            powershell.exe -NoProfile -NonInteractive -Command "Add-Type -AssemblyName System.Security; [Convert]::ToBase64String([System.Security.Cryptography.ProtectedData]::Protect([byte[]](1,2,3), `$null, [System.Security.Cryptography.DataProtectionScope]::$scope)).Length"
+            "$scope exit $LASTEXITCODE"
+          }
+          Get-ChildItem -Force "$env:APPDATA\Microsoft\Protect" -Recurse -ErrorAction Continue | Select-Object FullName
+          exit 0
       - name: Run this shard
         shell: bash
         env:
