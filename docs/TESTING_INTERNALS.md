@@ -2342,3 +2342,4 @@ the run can also die to idle-sleep. `gstack-detach` fixes both: a fresh session
 - Humans running `bun run test:pr` foreground in their own terminal don't need
   this — Ctrl-C is intended there. Detachment is for agent-launched runs only.
 
+
