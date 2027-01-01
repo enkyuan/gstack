@@ -59,7 +59,13 @@ slow_test_ratchet() { GSTACK_FREE_SEED_BASE=$BASE bun test test/free-seed-ratche
 
 # A docs-only pull request: the links on the lines it added resolve.
 doc_links() {
-  if ! bun --no-env-file --config="${GSTACK_BUN_CONFIG:-/dev/null}" --tsconfig-override="${GSTACK_BUN_CONFIG:-/dev/null}" bin/gstack-docs-only --base "$BASE" --head HEAD; then echo 'Not docs only: nothing to check.'; return; fi
+  local code=0
+  bun --no-env-file --config="${GSTACK_BUN_CONFIG:-/dev/null}" --tsconfig-override="${GSTACK_BUN_CONFIG:-/dev/null}" bin/gstack-docs-only --base "$BASE" --head HEAD || code=$?
+  case $code in
+    0) ;;
+    1) echo 'Not docs only: nothing to check.'; return ;;
+    *) return "$code" ;;
+  esac
   git diff --name-only -z --diff-filter=AMR "$BASE" HEAD -- '*.md' | xargs -0 -r bun --no-env-file --config="${GSTACK_BUN_CONFIG:-/dev/null}" --tsconfig-override="${GSTACK_BUN_CONFIG:-/dev/null}" scripts/check-doc-links.ts --base "$BASE"
 }
 
