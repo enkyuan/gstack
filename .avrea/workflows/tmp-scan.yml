@@ -4,7 +4,7 @@
 #
 # The steps of smoke, install and pregate are read from upstream's .github/workflows when the job
 # runs (.avrea/upstream-job.ts), so they follow upstream without a copy here.
-name: tmp-others-a
+name: tmp-scan
 
 on:
   push:
@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: tmp-others-a-${{ github.event.pull_request.number || github.run_id }}
+  group: tmp-scan-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 permissions:
@@ -64,5 +64,5 @@ jobs:
           mkdir -p "$TEMP"
           .avrea/skip-dpapi-test.sh
           bun run scripts/test-free-shards.ts --windows-only --ci-plan "$RUNNER_TEMP/plan.json" --shards 6 --shard-jobs 1
-          node -p 'require(process.argv[1]).shards[4].files.slice(46, 70).filter(f => !f.includes("codex-windows-hook-launch")).join("\n")' "$RUNNER_TEMP/plan.json" > "$RUNNER_TEMP/files.txt"
+          node -p 'require(process.argv[1]).shards[4].files.slice(46, 70).filter(f => /commit-message-scan/.test(f)).join("\n")' "$RUNNER_TEMP/plan.json" > "$RUNNER_TEMP/files.txt"
           GSTACK_FREE_JOBS=1 bun run scripts/test-free-shards.ts --files-from "$RUNNER_TEMP/files.txt"
