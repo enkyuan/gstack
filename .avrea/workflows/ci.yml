@@ -27,14 +27,13 @@ permissions:
 jobs:
   checks:
     runs-on: avrea-ubuntu-24.04-4-vcpu-8gb
-    timeout-minutes: 4
+    timeout-minutes: 2
     steps:
-      # All commits, so the version gate and the ratchet can compare with the base; file contents
-      # are fetched when something reads them.
+      # All of the history, so the version gate, the credential scan and the ratchet can compare with
+      # the base. It costs no time: the runner starts with a copy of the repository.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
-          filter: blob:none
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
@@ -52,7 +51,7 @@ jobs:
   # Each shard works out its own part, so no job has to run first.
   tests:
     runs-on: avrea-ubuntu-24.04-8-vcpu
-    timeout-minutes: 15
+    timeout-minutes: 9
     strategy:
       fail-fast: false
       matrix:
@@ -90,7 +89,7 @@ jobs:
   # launch and hook tests; every other job uses the version the installer picks.
   minimum-bun:
     runs-on: avrea-ubuntu-24.04-2-vcpu
-    timeout-minutes: 3
+    timeout-minutes: 2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
