@@ -41,7 +41,7 @@ jobs:
         with:
           bun-version: 1.4.4
       - id: scope
-        run: bun .avrea/platform-scope.ts --base "${{ github.event_name == 'pull_request' && 'HEAD^2~1' || '' }}" | tee -a "$GITHUB_OUTPUT"
+        run: bun .avrea/platform-scope.ts --base "${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}" | tee -a "$GITHUB_OUTPUT"
 
   # ./setup, the core skills and /browse work on Windows; then the changed tests that can run there.
   smoke:
