@@ -4,7 +4,9 @@
  * current checkout. windows.yml and platforms.yml use it, so those checks change when upstream
  * changes them and nothing is copied.
  *
- *   bun .avrea/upstream-job.ts windows-smoke.yml windows-smoke [--set env.NAME=value] [--set matrix.os=value] [--skip "step name"]
+ *   bun .avrea/upstream-job.ts windows-smoke.yml windows-smoke [--set env.NAME=value] [--set matrix.os=value] [--skip "step name"] [--parallel "step name"]
+ *
+ * --parallel runs that step's test files side by side, one process per CPU, instead of one by one.
  *
  * The calling job does what the `uses:` steps do: checkout, tool setup. Artifact uploads are left
  * out. It understands the small part of the workflow language these jobs use, and stops before
@@ -27,10 +29,12 @@ const values: Record<string, string> = {
   'github.workspace': process.env.GITHUB_WORKSPACE ?? root,
 };
 const skip = new Set<string>();
+const parallel = new Set<string>();
 for (let i = 0; i < options.length; i += 2) {
   const value = options[i + 1] ?? fail(`${options[i]} needs a value`);
   const eq = value.indexOf('=');
   if (options[i] === '--skip') skip.add(value);
+  else if (options[i] === '--parallel') parallel.add(value);
   else if (options[i] === '--set' && eq > 0) values[value.slice(0, eq)] = value.slice(eq + 1);
   else fail(`unknown option ${options[i]} ${value}`);
 }
@@ -51,7 +55,7 @@ const wanted = (step: Step) => {
 };
 
 const DONE_BY_CALLER = /^(actions\/(checkout|setup-node|upload-artifact)|oven-sh\/setup-bun)@|^\.\/\.github\/actions\/docs-scope$/;
-for (const name of skip) {
+for (const name of [...skip, ...parallel]) {
   if (!job.steps.some(step => step.name === name)) fail(`${file} ${jobName} has no step named ${JSON.stringify(name)}`);
 }
 const inherited = { ...expandAll(workflow.env), ...expandAll(job.env) };
@@ -62,9 +66,11 @@ const steps = job.steps.filter(step => !(step.name && skip.has(step.name))).flat
   if (step['continue-on-error']) fail(`"continue-on-error" in step ${step.name}`);
   if (/GITHUB_(ENV|OUTPUT|PATH)\b/.test(step.run)) fail(`step ${step.name} passes values to later steps`);
   if (!wanted(step)) return [];
+  const side = step.name !== undefined && parallel.has(step.name);
+  if (side && !/\bbun test /.test(step.run)) fail(`step ${step.name} has no "bun test" to run in parallel`);
   return [{
     name: step.name ?? step.run.split('\n')[0]!,
-    script: expand(step.run),
+    script: side ? expand(step.run).replace(/\bbun test /g, 'bun test --parallel ') : expand(step.run),
     env: { ...inherited, ...expandAll(step.env) },
     cwd: path.resolve(root, expand(step['working-directory'] ?? '.')),
   }];
