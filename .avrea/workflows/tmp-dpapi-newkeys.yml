@@ -1,0 +1,17 @@
+name: tmp-dpapi-newkeys
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  tmp-dpapi-newkeys:
+    runs-on: avrea-windows-2025-2-vcpu
+    timeout-minutes: 5
+    steps:
+      - shell: pwsh
+        run: |
+          $p = "$env:APPDATA\Microsoft\Protect"
+          if (Test-Path $p) { Rename-Item -Force $p "Protect.old" }
+          powershell.exe -NoProfile -NonInteractive -Command 'Add-Type -AssemblyName System.Security; [void][System.Security.Cryptography.ProtectedData]::Protect([byte[]](1,2,3), $null, [System.Security.Cryptography.DataProtectionScope]::CurrentUser)'
+          exit $LASTEXITCODE

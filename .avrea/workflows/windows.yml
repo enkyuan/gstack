@@ -123,6 +123,7 @@ jobs:
   # The temporary folder is short and outside AppData, because tests check for that name in paths.
   suite:
     needs: scope
+    if: needs.scope.outputs.suite == 'true'
     runs-on: avrea-windows-2025-2-vcpu
     timeout-minutes: 20
     strategy:

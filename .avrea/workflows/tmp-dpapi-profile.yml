@@ -1,0 +1,20 @@
+name: tmp-dpapi-profile
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  tmp-dpapi-profile:
+    runs-on: avrea-windows-2025-2-vcpu
+    timeout-minutes: 5
+    steps:
+      - shell: pwsh
+        run: |
+          $pw = ConvertTo-SecureString ('A1!' + [guid]::NewGuid()) -AsPlainText -Force
+          New-LocalUser dpapi -Password $pw | Out-Null
+          $cred = [pscredential]::new('dpapi', $pw)
+          $code = 'Add-Type -AssemblyName System.Security; [void][System.Security.Cryptography.ProtectedData]::Protect([byte[]](1,2,3), $null, [System.Security.Cryptography.DataProtectionScope]::CurrentUser)'
+          $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code))
+          $p = Start-Process powershell.exe -Credential $cred -LoadUserProfile -WorkingDirectory C:\ -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand',$enc -Wait -PassThru
+          exit $p.ExitCode

@@ -1,0 +1,15 @@
+name: tmp-dpapi-user
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  tmp-dpapi-user:
+    runs-on: avrea-windows-2025-2-vcpu
+    timeout-minutes: 5
+    steps:
+      - shell: pwsh
+        run: |
+          powershell.exe -NoProfile -NonInteractive -Command 'Add-Type -AssemblyName System.Security; [void][System.Security.Cryptography.ProtectedData]::Protect([byte[]](1,2,3), $null, [System.Security.Cryptography.DataProtectionScope]::CurrentUser)'
+          exit $LASTEXITCODE
