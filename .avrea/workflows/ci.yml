@@ -58,9 +58,12 @@ jobs:
       matrix:
         shard: [1, 2, 3]
     steps:
+      # The choice of tests compares with the base commit. Avrea's git mirror refuses to deepen a
+      # clone by a few commits (HTTP 501), so this asks for all of them, without file contents.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          fetch-depth: 2
+          fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
