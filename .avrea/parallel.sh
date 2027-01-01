@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # Source this file to run checks side by side: `start <name> <command...>` for each one, then
-# `finish`. Each check's output is printed whole, in the order the checks were started, with its
-# exit code and seconds. `finish` returns 1 when any check failed.
+# `finish`. Each check's output is printed whole with its exit code and seconds: first the checks
+# that passed, then the ones that failed. `finish` returns 1 when any check failed.
 
 PARALLEL_LOGS=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/parallel.XXXXXX")
 PARALLEL_NAMES=()
@@ -24,21 +24,27 @@ start() {
   PARALLEL_PIDS+=("$!")
 }
 
+parallel_print() {
+  echo "::group::$1: exit $2, $(cat "$PARALLEL_LOGS/$1.seconds" 2> /dev/null || echo '?') s"
+  cat "$PARALLEL_LOGS/$1.log"
+  echo '::endgroup::'
+}
+
 finish() {
-  local failed=() at name code
+  local failed=() codes=() at code
   for at in "${!PARALLEL_NAMES[@]}"; do
-    name=${PARALLEL_NAMES[$at]}
     code=0
     wait "${PARALLEL_PIDS[$at]}" || code=$?
-    echo "::group::$name: exit $code, $(cat "$PARALLEL_LOGS/$name.seconds" 2> /dev/null || echo '?') s"
-    cat "$PARALLEL_LOGS/$name.log"
-    echo '::endgroup::'
-    if [ "$code" -ne 0 ]; then
-      failed+=("$name")
-      echo "::error::$name failed (exit $code)"
+    codes+=("$code")
+    [ "$code" -ne 0 ] || parallel_print "${PARALLEL_NAMES[$at]}" 0
+  done
+  for at in "${!PARALLEL_NAMES[@]}"; do
+    if [ "${codes[$at]}" -ne 0 ]; then
+      parallel_print "${PARALLEL_NAMES[$at]}" "${codes[$at]}"
+      failed+=("${PARALLEL_NAMES[$at]}")
     fi
   done
   PARALLEL_NAMES=()
   PARALLEL_PIDS=()
-  [ "${#failed[@]}" -eq 0 ] || { echo "Failed: ${failed[*]}"; return 1; }
+  [ "${#failed[@]}" -eq 0 ] || { echo "::error::Failed: ${failed[*]}"; return 1; }
 }

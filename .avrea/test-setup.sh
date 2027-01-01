@@ -18,24 +18,16 @@ system_packages() {
   sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends xvfb x11-utils poppler-utils fonts-noto-color-emoji zsh
 }
 
-dependencies() { bun install --frozen-lockfile; }
-
-start dependencies dependencies
-start system-packages system_packages
-finish
-
 chromium() {
   npx playwright install chromium
   local chrome
   chrome=$(bun -e 'import { chromium } from "playwright"; import { realpathSync } from "node:fs"; console.log(realpathSync(chromium.executablePath()))')
-  # Chromium keeps its sandbox on: its setuid helper, and the user namespaces Ubuntu denies to
-  # binaries without an AppArmor profile.
+  # Chromium keeps its sandbox on, which needs its helper to be setuid root.
   sudo install -T -o root -g root -m 4755 "${chrome%/*}/chrome_sandbox" "${chrome%/*}/chrome-sandbox"
-  printf 'abi <abi/4.0>,\ninclude <tunables/global>\nprofile gstack-playwright-chromium %s flags=(unconfined) {\n  userns,\n}\n' "$chrome" \
-    | sudo tee /etc/apparmor.d/gstack-playwright-chromium > /dev/null
-  sudo apparmor_parser -r /etc/apparmor.d/gstack-playwright-chromium
 }
 
+bun install --frozen-lockfile
+start system-packages system_packages
 start chromium chromium
 start host-skill-docs bun run gen:skill-docs --host all
 start xterm-assets bun run vendor:xterm
