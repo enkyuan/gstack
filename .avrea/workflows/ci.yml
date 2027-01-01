@@ -42,7 +42,7 @@ jobs:
       - name: Lint, typecheck, credential scan, version gate, generated docs
         run: .avrea/checks.sh
         env:
-          BASE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^2~1' }}
+          BASE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
@@ -69,7 +69,7 @@ jobs:
       - id: affected
         name: Choose this shard's test files
         run: |
-          bun .avrea/affected-tests.ts --shard ${{ matrix.shard }}/3 --base "${{ github.event_name == 'pull_request' && 'HEAD^2~1' || '' }}" > "$RUNNER_TEMP/test-files.txt"
+          bun .avrea/affected-tests.ts --shard ${{ matrix.shard }}/3 --base "${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}" > "$RUNNER_TEMP/test-files.txt"
           echo "count=$(wc -l < "$RUNNER_TEMP/test-files.txt")" >> "$GITHUB_OUTPUT"
       - if: steps.affected.outputs.count != '0'
         run: .avrea/test-setup.sh

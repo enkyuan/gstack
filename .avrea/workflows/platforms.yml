@@ -42,20 +42,23 @@ jobs:
       # A run started by hand has no base, so it runs every job.
       - id: scope
         shell: bash
-        run: bun .avrea/platform-scope.ts --base "${{ github.event_name == 'pull_request' && 'HEAD^2~1' || github.event.before }}" | tee -a "$GITHUB_OUTPUT"
+        run: bun .avrea/platform-scope.ts --base "${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}" | tee -a "$GITHUB_OUTPUT"
 
   # Tests for bugs that only showed on macOS.
   macos:
     needs: scope
     if: needs.scope.outputs.macos == 'true'
     runs-on: avrea-macos-26-8-vcpu
-    timeout-minutes: 7
+    timeout-minutes: 4
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.4.4
-      - run: bun .avrea/upstream-job.ts free-tests.yml macos-named-regressions
+      - run: >-
+          bun .avrea/upstream-job.ts free-tests.yml macos-named-regressions
+          --parallel 'Run the named macOS regressions on the default temp root'
+          --parallel 'Exercise native agent ownership and linked settings'
 
   # make-pdf renders and extracts text correctly on macOS; ci.yml covers Linux.
   macos-pdf:
