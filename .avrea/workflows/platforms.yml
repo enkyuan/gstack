@@ -42,7 +42,7 @@ jobs:
       # A run started by hand has no base, so it runs every job.
       - id: scope
         shell: bash
-        run: bun .avrea/platform-scope.ts --base "${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}" | tee -a "$GITHUB_OUTPUT"
+        run: bun .avrea/platform-scope.ts --base "${{ github.event_name == 'pull_request' && 'HEAD^2~1' || github.event.before }}" | tee -a "$GITHUB_OUTPUT"
 
   # Tests for bugs that only showed on macOS.
   macos:
