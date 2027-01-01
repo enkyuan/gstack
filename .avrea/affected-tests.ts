@@ -16,8 +16,8 @@
  * Every shard computes the same plan from the same commit, so the shards need no planning job in
  * front of them, and together they run each file exactly once.
  */
-import { spawnSync } from 'node:child_process';
 import * as path from 'node:path';
+import { spawnSync } from '../lib/spawn-sync';
 import { classifyDocsOnly } from '../lib/docs-only';
 import { buildContext } from '../lib/pregate/context';
 import { selectLanes } from '../lib/pregate/lane-selection';

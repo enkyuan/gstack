@@ -11,6 +11,8 @@ git config --global user.name 'Free Tests CI'
 git config --global init.defaultBranch main
 git config --global --add safe.directory '*'
 git checkout -q -B main
+# Avrea clones from its own mirror; the tests read the Git host from this address.
+git remote set-url origin "https://github.com/$GITHUB_REPOSITORY"
 
 system_packages() {
   # Xvfb for headed browsers, poppler for the PDF tests, an emoji font for the render test, zsh for the portability tests.
@@ -21,7 +23,7 @@ system_packages() {
 chromium() {
   npx playwright install chromium
   local chrome
-  chrome=$(bun -e 'import { chromium } from "playwright"; import { realpathSync } from "node:fs"; console.log(realpathSync(chromium.executablePath()))')
+  chrome=$(node -p 'require("playwright").chromium.executablePath()')
   # Chromium keeps its sandbox on, which needs its helper to be setuid root.
   sudo install -T -o root -g root -m 4755 "${chrome%/*}/chrome_sandbox" "${chrome%/*}/chrome-sandbox"
 }

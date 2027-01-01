@@ -6,6 +6,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source .avrea/parallel.sh
+# test/bun-entry-isolation.test.ts requires this line and the flags that use it.
+GSTACK_BUN_CONFIG=/dev/null; case "${OSTYPE:-}" in msys*|cygwin*) if command -v cygpath >/dev/null 2>&1; then GSTACK_BUN_CONFIG=NUL; fi ;; esac
 
 # A push that rewrote main names a commit this checkout lacks; compare with the parent then.
 BASE=$(git rev-parse --verify --quiet "$BASE^{commit}" || git rev-parse HEAD^1)
@@ -50,15 +52,15 @@ credential_scan() {
 }
 
 # Findings are warnings; it fails only when the lint itself breaks.
-changelog_wording() { bun --no-env-file --config=/dev/null bin/gstack-prose-lint CHANGELOG.md --unreleased --annotate; }
+changelog_wording() { bun --no-env-file --config="${GSTACK_BUN_CONFIG:-/dev/null}" --tsconfig-override="${GSTACK_BUN_CONFIG:-/dev/null}" bin/gstack-prose-lint CHANGELOG.md --unreleased --annotate; }
 
 # The list of test files allowed to take over 60 s may only shrink against BASE.
 slow_test_ratchet() { GSTACK_FREE_SEED_BASE=$BASE bun test test/free-seed-ratchet.test.ts; }
 
 # A docs-only pull request: the links on the lines it added resolve.
 doc_links() {
-  if ! bun bin/gstack-docs-only --base "$BASE" --head HEAD; then echo 'Not docs only: nothing to check.'; return; fi
-  git diff --name-only -z --diff-filter=AMR "$BASE" HEAD -- '*.md' | xargs -0 -r bun run scripts/check-doc-links.ts --base "$BASE"
+  if ! bun --no-env-file --config="${GSTACK_BUN_CONFIG:-/dev/null}" --tsconfig-override="${GSTACK_BUN_CONFIG:-/dev/null}" bin/gstack-docs-only --base "$BASE" --head HEAD; then echo 'Not docs only: nothing to check.'; return; fi
+  git diff --name-only -z --diff-filter=AMR "$BASE" HEAD -- '*.md' | xargs -0 -r bun --no-env-file --config="${GSTACK_BUN_CONFIG:-/dev/null}" --tsconfig-override="${GSTACK_BUN_CONFIG:-/dev/null}" scripts/check-doc-links.ts --base "$BASE"
 }
 
 # The pull request leaves VERSION alone and brings a changelog fragment (changelog.d/README.md).
@@ -70,7 +72,7 @@ version_gate() {
   echo '{"offline":true}' > "$RUNNER_TEMP/next.json"
   cd "$head"
   PR_VERSION=$(tr -d '[:space:]' < VERSION) BASE_REF=main HEAD_SHA=$PR_HEAD_SHA PR_CHANGED_FILES=$(git diff --name-only "$BASE" "$PR_HEAD_SHA") \
-    bun --no-env-file --config=/dev/null run "$gate/scripts/compare-pr-version.ts" "$RUNNER_TEMP/next.json" "$PR_NUMBER"
+    bun --no-env-file --config="${GSTACK_BUN_CONFIG:-/dev/null}" --tsconfig-override="${GSTACK_BUN_CONFIG:-/dev/null}" "$gate/scripts/compare-pr-version.ts" "$RUNNER_TEMP/next.json" "$PR_NUMBER"
 }
 
 start workflow-lint workflow_lint
